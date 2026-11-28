@@ -6,7 +6,7 @@
  *
  *   npm run stack:up && npm run test:resilience
  */
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
 import { dirname, resolve } from 'node:path';
@@ -15,9 +15,11 @@ import { fileURLToPath } from 'node:url';
 const BASE_URL = process.env.BASE_URL ?? 'https://localhost:8443';
 const RESULTS = resolve(dirname(fileURLToPath(import.meta.url)), '../docs/results/nfr-03-resilience.json');
 
-const sh = (cmd) => execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+// Аргументи передаються напряму, без shell хоста: інакше `$(…)` розкривався б на хості (Linux CI),
+// а не в контейнері, і поведінка відрізнялась би між Windows і Linux.
+const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const restarts = () => Number(sh('docker inspect -f "{{.RestartCount}}" dr-booking-server-1'));
+const restarts = () => Number(docker('inspect', '-f', '{{.RestartCount}}', 'dr-booking-server-1'));
 
 function health() {
   return new Promise((resolvePromise) => {
@@ -55,7 +57,7 @@ const results = {};
 const before = restarts();
 // Аварія процесу Node всередині контейнера (як OOM-kill); docker kill вважався б ручною зупинкою.
 try {
-  sh('docker compose exec -T server sh -c "kill -9 $(pidof node)"');
+  docker('compose', 'exec', '-T', 'server', 'sh', '-c', 'kill -9 $(pidof node)');
 } catch {
   // exec завершується з помилкою, бо контейнер зупиняється разом із процесом — це очікувано.
 }
@@ -71,11 +73,11 @@ console.log(`1) API перезапущено автоматично за ${recov
 
 // 2. Недоступність БД.
 const restartsBeforeDb = restarts();
-sh('docker compose stop db');
+docker('compose', 'stop', 'db');
 const duringOutage = await health();
 await sleep(5000);
 const stillAlive = await health();
-sh('docker compose start db');
+docker('compose', 'start', 'db');
 const dbRecoveryMs = await waitFor(async () => (await health()).status === 200);
 const restartsAfterDb = restarts();
 results.databaseOutage = {
