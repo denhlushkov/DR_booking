@@ -1,7 +1,7 @@
 import { type Request, type RequestHandler, type Response, Router } from 'express';
 import { z } from 'zod';
 import { ResourceStatus, ResourceType, Role } from '../../domain/enums';
-import { parse, parseId } from '../../shared/http/validation';
+import { parse, parseId, parseQuery } from '../../shared/http/validation';
 import { requireRole } from '../auth/auth.middleware';
 import type { ResourceService } from './resource.service';
 
@@ -42,7 +42,7 @@ export class ResourceController {
 
   /** GET /api/v1/resources — FR-08, FR-09, FR-12 */
   search = async (req: Request, res: Response): Promise<void> => {
-    res.json(await this.resources.search(parse(searchSchema, req.query)));
+    res.json(await this.resources.search(parseQuery(searchSchema, req.query)));
   };
 
   /** GET /api/v1/resources/:id */
@@ -52,7 +52,7 @@ export class ResourceController {
 
   /** GET /api/v1/resources/:id/schedule?from&to — FR-10 */
   schedule = async (req: Request, res: Response): Promise<void> => {
-    const { from, to } = parse(periodSchema, req.query);
+    const { from, to } = parseQuery(periodSchema, req.query);
     res.json(await this.resources.getSchedule(parseId(req.params.id), { start: from, end: to }));
   };
 

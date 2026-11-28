@@ -1,6 +1,6 @@
 import { type Request, type RequestHandler, type Response, Router } from 'express';
 import { z } from 'zod';
-import { parse, parseId } from '../../shared/http/validation';
+import { parseId, parseQuery } from '../../shared/http/validation';
 import { currentActor } from '../auth/auth.middleware';
 import type { NotificationInboxService } from './notification-inbox.service';
 
@@ -17,7 +17,7 @@ export class NotificationController {
 
   /** GET /api/v1/notifications/me — FR-11 */
   list = async (req: Request, res: Response): Promise<void> => {
-    res.json(await this.inbox.list(currentActor(req).id, parse(listSchema, req.query)));
+    res.json(await this.inbox.list(currentActor(req).id, parseQuery(listSchema, req.query)));
   };
 
   /** POST /api/v1/notifications/:id/read */

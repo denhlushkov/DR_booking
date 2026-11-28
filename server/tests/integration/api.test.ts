@@ -162,6 +162,33 @@ describe('REST API /api/v1', () => {
     expect(csv.text).toContain('utilization_percent');
   });
 
+  it('порожні параметри пошуку ігноруються, а не перетворюються на 0 (дефект D-02)', async () => {
+    const all = await request(app).get('/api/v1/resources').set(as(employee));
+    const withEmpty = await request(app)
+      .get('/api/v1/resources?floor=&participants=&zone=&type=')
+      .set(as(employee));
+    expect(withEmpty.status).toBe(200);
+    expect(withEmpty.body).toHaveLength(all.body.length);
+  });
+
+  it('відхиляє некоректні параметри та ідентифікатори', async () => {
+    await request(app).get('/api/v1/resources?from=not-a-date&to=2026-12-01').set(as(employee)).expect(400);
+    await request(app).get('/api/v1/resources?participants=-3').set(as(employee)).expect(400);
+    await request(app).get('/api/v1/resources/not-a-uuid').set(as(employee)).expect(400);
+    await request(app)
+      .get('/api/v1/resources/00000000-0000-4000-8000-000000000000')
+      .set(as(employee))
+      .expect(404);
+    await request(app).post('/api/v1/bookings').set(as(employee)).set('Content-Type', 'application/json').send('{bad').expect(400);
+  });
+
+  it('відхиляє підроблений або чужий JWT (NFR-04)', async () => {
+    const [header, payload] = employee.split('.');
+    const forgedPayload = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, 'base64url').toString()), role: 'ADMIN' })).toString('base64url');
+    await request(app).get('/api/v1/users').set(as(`${header}.${forgedPayload}.invalid`)).expect(401);
+    await request(app).get('/api/v1/users').set({ Authorization: 'Basic abc' }).expect(401);
+  });
+
   it('валідує тіло запиту', async () => {
     const res = await request(app).post('/api/v1/bookings').send({ resourceId: 'not-a-uuid' }).set(as(employee));
     expect(res.status).toBe(400);
