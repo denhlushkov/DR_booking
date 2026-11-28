@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Booking } from '../../src/domain/booking';
 import { BookingStatus, ResourceStatus, Role } from '../../src/domain/enums';
 import { Notification } from '../../src/domain/notification';
+import { loadConfig } from '../../src/config/env';
+import { buildContainer } from '../../src/container';
 import { User } from '../../src/domain/user';
 import { runMigrations } from '../../src/infrastructure/postgres/migrator';
 import {
@@ -98,6 +100,54 @@ describe.skipIf(!url)('PostgreSQL: репозиторії, транзакції 
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
     expect(errors.every((e) => e instanceof ConflictError)).toBe(true);
+  });
+
+  it('паралельні перенесення й скасування одного бронювання не «воскрешають» його (дефект D-01)', async () => {
+    const service = new BookingService(
+      new PgUnitOfWork(pool),
+      new PgBookingRepository(pool),
+      new PgResourceRepository(pool),
+      new BookingPolicy(DEFAULT_BOOKING_RULES, clock),
+      new FakeNotifier(),
+      clock,
+    );
+    const actor = { id: userId, role: Role.EMPLOYEE };
+    const pairs = await Promise.all(
+      Array.from({ length: 10 }, async () => {
+        const resource = await newResource();
+        const booking = await service.createBooking({
+          userId,
+          resourceId: resource.id,
+          startTime: at('2026-12-01T10:00:00Z'),
+          endTime: at('2026-12-01T11:00:00Z'),
+        });
+        const [, cancelled] = await Promise.allSettled([
+          service.rescheduleBooking(
+            booking.id,
+            { startTime: at('2026-12-01T12:00:00Z'), endTime: at('2026-12-01T13:00:00Z') },
+            actor,
+          ),
+          service.cancelBooking(booking.id, actor),
+        ]);
+        const final = await new PgBookingRepository(pool).findById(booking.id);
+        return { cancelled: cancelled.status === 'fulfilled', status: final!.status };
+      }),
+    );
+    for (const pair of pairs) {
+      if (pair.cancelled) expect(pair.status).toBe(BookingStatus.CANCELLED);
+    }
+  });
+
+  it('контейнер у режимі postgres: міграції при старті та health-check БД', async () => {
+    const container = buildContainer(
+      loadConfig({ NODE_ENV: 'test', DATA_STORE: 'postgres', DATABASE_URL: url, JWT_SECRET: 't' }),
+    );
+    try {
+      await container.init();
+      await expect(container.health()).resolves.toMatchObject({ status: 'ok', checks: { database: 'up' } });
+    } finally {
+      await container.close();
+    }
   });
 
   it('exclusion constraint БД відхиляє перетин навіть в обхід сервісу', async () => {
