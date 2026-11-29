@@ -41,6 +41,17 @@ export class ApiError extends Error {
 
 type Query = Record<string, string | number | string[] | undefined>;
 
+/**
+ * Відповіді, які формує Nginx (HTML, без JSON-тіла API): зрозумілі повідомлення
+ * замість «Помилка запиту (429)» (дефект D-03).
+ */
+const FALLBACK_ERRORS: Record<number, { code: string; message: string }> = {
+  429: { code: 'RATE_LIMITED', message: 'Забагато спроб. Спробуйте ще раз за хвилину.' },
+  502: { code: 'SERVICE_UNAVAILABLE', message: 'Сервіс тимчасово недоступний. Спробуйте за кілька секунд.' },
+  503: { code: 'SERVICE_UNAVAILABLE', message: 'Сервіс тимчасово недоступний. Спробуйте за кілька секунд.' },
+  504: { code: 'SERVICE_UNAVAILABLE', message: 'Сервіс не відповідає. Спробуйте за кілька секунд.' },
+};
+
 /** Єдина точка HTTP-взаємодії з API: базовий URL, JWT, обробка помилок. */
 export async function request<T>(path: string, init: RequestInit & { query?: Query } = {}): Promise<T> {
   const { query, ...options } = init;
@@ -57,10 +68,11 @@ export async function request<T>(path: string, init: RequestInit & { query?: Que
       tokenStorage.clear();
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
+    const fallback = FALLBACK_ERRORS[response.status];
     throw new ApiError(
       response.status,
-      body?.error?.code ?? 'HTTP_ERROR',
-      body?.error?.message ?? `Помилка запиту (${response.status})`,
+      body?.error?.code ?? fallback?.code ?? 'HTTP_ERROR',
+      body?.error?.message ?? fallback?.message ?? `Помилка запиту (${response.status})`,
     );
   }
 

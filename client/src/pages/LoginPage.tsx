@@ -42,30 +42,50 @@ export function LoginPage() {
           <p className="text-sm text-slate-500">Використайте корпоративну пошту</p>
         </div>
 
-        <label className="block">
-          <span className="label">Електронна пошта</span>
+        {/* Помилки — поза <label> і пов'язані через aria-describedby: інакше вони стають частиною
+            назви поля для скрінрідерів (дефект D-04). */}
+        <div>
+          <label htmlFor="login-email" className="label">
+            Електронна пошта
+          </label>
           <input
+            id="login-email"
             type="email"
             autoComplete="username"
             className="input"
+            aria-invalid={errors.email ? true : undefined}
+            aria-describedby={errors.email ? 'login-email-error' : undefined}
             {...register('email', {
               required: 'Вкажіть електронну пошту',
               pattern: { value: /^\S+@\S+\.\S+$/, message: 'Некоректна адреса' },
             })}
           />
-          {errors.email && <span className="text-xs text-red-600">{errors.email.message}</span>}
-        </label>
+          {errors.email && (
+            <span id="login-email-error" role="alert" className="text-xs text-red-600">
+              {errors.email.message}
+            </span>
+          )}
+        </div>
 
-        <label className="block">
-          <span className="label">Пароль</span>
+        <div>
+          <label htmlFor="login-password" className="label">
+            Пароль
+          </label>
           <input
+            id="login-password"
             type="password"
             autoComplete="current-password"
             className="input"
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={errors.password ? 'login-password-error' : undefined}
             {...register('password', { required: 'Вкажіть пароль' })}
           />
-          {errors.password && <span className="text-xs text-red-600">{errors.password.message}</span>}
-        </label>
+          {errors.password && (
+            <span id="login-password-error" role="alert" className="text-xs text-red-600">
+              {errors.password.message}
+            </span>
+          )}
+        </div>
 
         {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
 
