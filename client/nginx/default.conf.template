@@ -3,6 +3,19 @@
 # NFR-04: захист входу від перебору паролів — до 20 спроб на хвилину з однієї IP-адреси.
 limit_req_zone $binary_remote_addr zone=login:10m rate=20r/m;
 
+# DNS Docker: адреса API перевизначається під час роботи (перестворення контейнера server не ламає проксі).
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# Пул постійних з'єднань до API (дефект D-05). Без keepalive Nginx відкривав нове TCP-з'єднання
+# на кожен запит; закриті з'єднання 60 с тримали ефемерні порти (TIME_WAIT), і при тривалому
+# навантаженні порти вичерпувались → 502 «Address not available».
+upstream api {
+    zone api 64k;
+    server server:3000 resolve;
+    keepalive 64;
+    keepalive_timeout 60s;
+}
+
 # HTTP → HTTPS
 server {
     listen 80;
@@ -35,15 +48,14 @@ server {
 
     root /usr/share/nginx/html;
 
-    # Адреса API визначається через DNS Docker під час роботи (а не один раз при старті),
-    # тож перестворення контейнера server не ламає проксі.
-    resolver 127.0.0.11 valid=10s ipv6=off;
-    set $api_upstream http://server:3000;
+    # HTTP/1.1 + порожній заголовок Connection (у кожному location) — умова роботи keepalive до upstream.
+    proxy_http_version 1.1;
 
     location = /api/v1/auth/login {
         limit_req zone=login burst=20 nodelay;
         limit_req_status 429;
-        proxy_pass $api_upstream;
+        proxy_pass http://api;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -52,7 +64,8 @@ server {
 
     # Reverse proxy на API-сервер (сервіс `server` у docker-compose.yml).
     location /api/ {
-        proxy_pass $api_upstream;
+        proxy_pass http://api;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

@@ -28,6 +28,10 @@ async function main(): Promise<void> {
   const server = app.listen(config.port, () => {
     console.info(`API запущено: http://localhost:${config.port}/api/v1 (сховище: ${config.dataStore})`);
   });
+  // Неактивні keepalive-з'єднання тримаються довше, ніж у пулі Nginx (60 с): інакше Node закривав би
+  // з'єднання саме тоді, коли Nginx надсилає в нього запит (поодинокі 502).
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 
   // Коректне завершення: дочекатися активних запитів і закрити пул з'єднань.
   const shutdown = (signal: string) => {
