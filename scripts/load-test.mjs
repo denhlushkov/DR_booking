@@ -11,7 +11,9 @@
  * Запити йдуть через Nginx (HTTPS), як від реального браузера. Результати зберігаються в docs/results/.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
 import { request as httpsRequest } from 'node:https';
+import { promisify } from 'node:util';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import autocannon from 'autocannon';
@@ -19,7 +21,10 @@ import autocannon from 'autocannon';
 const BASE_URL = process.env.BASE_URL ?? 'https://localhost:8443';
 const CONNECTIONS = Number(process.env.CONNECTIONS ?? 50);
 const DURATION_S = Number(process.env.DURATION ?? 20);
+/** Необовʼязковий прогрів (с) перед вимірюванням: виключає «холодний старт» пулів з'єднань і JIT. */
+const WARMUP_S = Number(process.env.WARMUP ?? 0);
 const LIMIT_MS = 300;
+const execFileAsync = promisify(execFile);
 const RESULTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../docs/results');
 
 // Локальний стенд має самопідписаний сертифікат.
@@ -65,6 +70,52 @@ function runAutocannon(options) {
   });
 }
 
+/** Пам'ять (MiB) і CPU (%) контейнера API за `docker stats`; null, якщо Docker недоступний. */
+async function containerStats() {
+  try {
+    const { stdout } = await execFileAsync('docker', [
+      'stats', '--no-stream', '--format', '{{.MemUsage}}|{{.CPUPerc}}', 'dr-booking-server-1',
+    ]);
+    const [mem, cpu] = stdout.trim().split('|');
+    const [value, unit] = mem.split('/')[0].trim().match(/^([\d.]+)\s*(\w+)$/).slice(1);
+    const factor = { B: 1 / 1048576, KiB: 1 / 1024, MiB: 1, GiB: 1024 }[unit] ?? 1;
+    return { memoryMiB: Math.round(Number(value) * factor * 10) / 10, cpuPercent: Number.parseFloat(cpu) };
+  } catch {
+    return null;
+  }
+}
+
+/** Знімає показники контейнера кожну секунду, поки виконується `work`. */
+async function withResourceSampling(work) {
+  const before = await containerStats();
+  const samples = [];
+  let active = true;
+  const sampler = (async () => {
+    while (active) {
+      const s = await containerStats();
+      if (s) samples.push(s);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  })();
+  const result = await work();
+  active = false;
+  await sampler;
+  await new Promise((r) => setTimeout(r, 3000));
+  const after = await containerStats();
+  const resources = before && samples.length
+    ? {
+        memoryMiB: {
+          before: before.memoryMiB,
+          peak: Math.max(...samples.map((s) => s.memoryMiB)),
+          after: after?.memoryMiB ?? null,
+        },
+        cpuPercentPeak: Math.max(...samples.map((s) => s.cpuPercent)),
+        samples: samples.length,
+      }
+    : null;
+  return { result, resources };
+}
+
 function save(name, data) {
   mkdirSync(RESULTS_DIR, { recursive: true });
   writeFileSync(resolve(RESULTS_DIR, `${name}.json`), `${JSON.stringify({ measuredAt: new Date().toISOString(), ...data }, null, 2)}\n`);
@@ -77,18 +128,22 @@ async function scenarioAvailability(token) {
   const path = `/api/v1/resources?from=${from.toISOString()}&to=${to.toISOString()}`;
 
   console.log(`\n[NFR-01] ${CONNECTIONS} з'єднань × ${DURATION_S} с: GET ${path}`);
-  const result = await runAutocannon({
-    url: new URL(path, BASE_URL).toString(),
-    connections: CONNECTIONS,
-    duration: DURATION_S,
-    headers: { authorization: `Bearer ${token}` },
-  });
+  const { result, resources } = await withResourceSampling(() =>
+    runAutocannon({
+      url: new URL(path, BASE_URL).toString(),
+      connections: CONNECTIONS,
+      duration: DURATION_S,
+      headers: { authorization: `Bearer ${token}` },
+      ...(WARMUP_S ? { warmup: { connections: CONNECTIONS, duration: WARMUP_S } } : {}),
+    }),
+  );
 
   const latency = result.latency;
   const summary = {
     scenario: 'GET /api/v1/resources?from&to (перевірка доступності)',
     connections: CONNECTIONS,
     durationSeconds: DURATION_S,
+    warmupSeconds: WARMUP_S,
     requests: result.requests.total,
     requestsPerSecond: Math.round(result.requests.average),
     latencyMs: {
@@ -97,16 +152,24 @@ async function scenarioAvailability(token) {
       p90: latency.p90,
       p97_5: latency.p97_5,
       p99: latency.p99,
+      p99_9: latency.p99_9,
+      p99_99: latency.p99_99,
       max: latency.max,
     },
     errors: result.errors,
     timeouts: result.timeouts,
     non2xx: result.non2xx,
     limitMs: LIMIT_MS,
+    // Використання ресурсів контейнера API під навантаженням (системне тестування, ЛР №6).
+    apiContainer: resources,
     passed: latency.p99 <= LIMIT_MS && result.errors === 0 && result.non2xx === 0,
   };
   console.table(summary.latencyMs);
   console.log(`  запитів: ${summary.requests} (${summary.requestsPerSecond}/с), помилок: ${summary.errors}, non-2xx: ${summary.non2xx}`);
+  if (resources) {
+    const m = resources.memoryMiB;
+    console.log(`  пам'ять API: ${m.before} → пік ${m.peak} → після ${m.after} MiB; CPU пік ${resources.cpuPercentPeak}%`);
+  }
   console.log(`  p99 = ${latency.p99} мс ${summary.passed ? '≤' : '>'} ${LIMIT_MS} мс → ${summary.passed ? 'PASS' : 'FAIL'}`);
   save('nfr-01-load-test', summary);
   return summary.passed;
