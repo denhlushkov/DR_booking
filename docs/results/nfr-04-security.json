@@ -1,0 +1,99 @@
+{
+  "measuredAt": "2026-12-01T19:40:32.643Z",
+  "passed": true,
+  "checks": [
+    {
+      "name": "TLS 1.3 приймається",
+      "passed": true,
+      "details": {
+        "ok": true,
+        "protocol": "TLSv1.3"
+      }
+    },
+    {
+      "name": "TLS 1.2 і нижче відхиляються",
+      "passed": true,
+      "details": {
+        "ok": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      }
+    },
+    {
+      "name": "HTTP переадресовується на HTTPS",
+      "passed": true,
+      "details": {
+        "status": 301,
+        "location": "https://localhost:8443/bookings"
+      }
+    },
+    {
+      "name": "Заголовки безпеки",
+      "passed": true,
+      "details": {
+        "strict-transport-security": "max-age=31536000",
+        "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        "x-frame-options": "DENY",
+        "x-content-type-options": "nosniff"
+      }
+    },
+    {
+      "name": "Усі паролі в БД — bcrypt-хеші",
+      "passed": true,
+      "details": {
+        "bcrypt": 3,
+        "total": 3
+      }
+    },
+    {
+      "name": "Вхід із правильним паролем",
+      "passed": true
+    },
+    {
+      "name": "Профіль не містить хешу пароля",
+      "passed": true
+    },
+    {
+      "name": "Підроблений JWT (role=ADMIN) відхиляється",
+      "passed": true
+    },
+    {
+      "name": "Запит без токена відхиляється",
+      "passed": true
+    },
+    {
+      "name": "Співробітнику заборонені адмін-маршрути",
+      "passed": true
+    },
+    {
+      "name": "SQL-ін'єкція в параметрі пошуку не спрацьовує",
+      "passed": true,
+      "details": {
+        "status": 200,
+        "found": 0
+      }
+    },
+    {
+      "name": "SQL-ін'єкція в ідентифікаторі відхиляється валідацією",
+      "passed": true,
+      "details": {
+        "status": 400
+      }
+    },
+    {
+      "name": "Перебір паролів обмежується (429)",
+      "passed": true,
+      "details": {
+        "attempts": 30,
+        "rejected401": 20,
+        "limited429": 10
+      }
+    },
+    {
+      "name": "Після паузи вхід знову доступний",
+      "passed": true,
+      "details": {
+        "afterSeconds": 3
+      }
+    }
+  ]
+}

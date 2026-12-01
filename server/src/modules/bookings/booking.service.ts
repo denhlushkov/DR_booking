@@ -73,12 +73,15 @@ export class BookingService {
     this.policy.assertValidInterval(range);
 
     const { booking, resource } = await this.uow.run(async (repos) => {
-      const booking = await repos.bookings.findById(bookingId);
-      if (!booking) throw new NotFoundError('Бронювання не знайдено');
-      if (booking.userId !== actor.id) throw new ForbiddenError('Змінювати можна лише власні бронювання');
-      this.policy.assertCanReschedule(booking);
+      const current = await repos.bookings.findById(bookingId);
+      if (!current) throw new NotFoundError('Бронювання не знайдено');
+      if (current.userId !== actor.id) throw new ForbiddenError('Змінювати можна лише власні бронювання');
 
-      const resource = await lockFreeResource(repos, booking.resourceId, range, booking.id);
+      // Порядок блокувань: ресурс → бронювання. Стан бронювання перечитується вже під блокуванням,
+      // інакше паралельне скасування могло б бути перезаписане (дефект D-01).
+      const resource = await lockFreeResource(repos, current.resourceId, range, current.id);
+      const booking = (await repos.bookings.findByIdForUpdate(bookingId))!;
+      this.policy.assertCanReschedule(booking);
       booking.reschedule(input.startTime, input.endTime);
       await repos.bookings.save(booking);
       return { booking, resource };
@@ -98,16 +101,20 @@ export class BookingService {
    * Адміністратор може примусово скасувати будь-яке бронювання (зі сповіщенням власника).
    */
   async cancelBooking(bookingId: string, actor: Actor): Promise<Booking> {
-    const booking = await this.bookings.findById(bookingId);
-    if (!booking) throw new NotFoundError('Бронювання не знайдено');
-
     const isAdmin = actor.role === Role.ADMIN;
-    const isOwner = booking.userId === actor.id;
-    if (!isOwner && !isAdmin) throw new ForbiddenError('Можна скасовувати лише власні бронювання');
-    if (!isAdmin) this.policy.assertCanCancel(booking);
+    const { booking, isOwner } = await this.uow.run(async (repos) => {
+      // Блокування рядка: скасування і перенесення того самого бронювання виконуються послідовно.
+      const booking = await repos.bookings.findByIdForUpdate(bookingId);
+      if (!booking) throw new NotFoundError('Бронювання не знайдено');
 
-    booking.cancel();
-    await this.bookings.save(booking);
+      const isOwner = booking.userId === actor.id;
+      if (!isOwner && !isAdmin) throw new ForbiddenError('Можна скасовувати лише власні бронювання');
+      if (!isAdmin) this.policy.assertCanCancel(booking);
+
+      booking.cancel();
+      await repos.bookings.save(booking);
+      return { booking, isOwner };
+    });
 
     const resource = await this.resources.findById(booking.resourceId);
     const type = isOwner ? NotificationType.BOOKING_CANCELLED : NotificationType.BOOKING_CANCELLED_BY_ADMIN;

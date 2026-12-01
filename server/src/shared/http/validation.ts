@@ -14,6 +14,15 @@ export function parse<S extends z.ZodType>(schema: S, data: unknown): z.output<S
   return result.data;
 }
 
+/**
+ * Валідує query-параметри. Порожні значення (`?floor=`) вважаються відсутніми —
+ * інакше z.coerce перетворив би '' на 0 (дефект D-02).
+ */
+export function parseQuery<S extends z.ZodType>(schema: S, query: unknown): z.output<S> {
+  const entries = Object.entries((query ?? {}) as Record<string, unknown>).filter(([, v]) => v !== '');
+  return parse(schema, Object.fromEntries(entries));
+}
+
 const uuidSchema = z.uuid();
 
 /** Ідентифікатор з параметрів маршруту (`/:id`). */

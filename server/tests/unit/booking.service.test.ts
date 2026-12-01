@@ -117,6 +117,27 @@ describe('BookingService', () => {
     });
   });
 
+  describe('конкурентні зміни одного бронювання', () => {
+    it('скасування під час перенесення не «воскрешає» бронювання (дефект D-01)', async () => {
+      const b = await book('u1', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z');
+      const actor = { id: 'u1', role: Role.EMPLOYEE };
+      const [rescheduled, cancelled] = await Promise.allSettled([
+        service.rescheduleBooking(
+          b.id,
+          { startTime: at('2026-12-01T12:00:00Z'), endTime: at('2026-12-01T13:00:00Z') },
+          actor,
+        ),
+        service.cancelBooking(b.id, actor),
+      ]);
+      const final = (await store.bookings.findById(b.id))!;
+      // Обидві операції не можуть «перемогти» одночасно: підсумковий стан має відповідати останній успішній.
+      expect(rescheduled.status === 'fulfilled' && cancelled.status === 'fulfilled').toBe(
+        final.status === BookingStatus.CANCELLED,
+      );
+      if (cancelled.status === 'fulfilled') expect(final.status).toBe(BookingStatus.CANCELLED);
+    });
+  });
+
   describe('скасування (FR-05)', () => {
     it('власник може скасувати не пізніше ніж за 15 хвилин до початку', async () => {
       const b = await book('u1', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z');

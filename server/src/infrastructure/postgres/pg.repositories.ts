@@ -220,6 +220,11 @@ export class PgBookingRepository implements IBookingRepository {
     return rows[0] ? toBooking(rows[0]) : null;
   }
 
+  async findByIdForUpdate(id: string) {
+    const { rows } = await this.db.query<BookingRow>('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [id]);
+    return rows[0] ? toBooking(rows[0]) : null;
+  }
+
   async findByUser(userId: string) {
     const { rows } = await this.db.query<BookingRow>(
       'SELECT * FROM bookings WHERE user_id = $1 ORDER BY start_time DESC',
@@ -243,7 +248,7 @@ export class PgBookingRepository implements IBookingRepository {
   async findUpcomingForResource(resourceId: string, now: Date) {
     const { rows } = await this.db.query<BookingRow>(
       `SELECT * FROM bookings WHERE resource_id = $1 AND status = 'CONFIRMED' AND end_time > $2
-        ORDER BY start_time`,
+        ORDER BY start_time FOR UPDATE`,
       [resourceId, now],
     );
     return rows.map(toBooking);

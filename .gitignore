@@ -24,3 +24,6 @@ Thumbs.db
 # Артефакти e2e-тестів (Playwright)
 e2e/test-results/
 e2e/playwright-report/
+
+# Звіти покриття тестами
+coverage/

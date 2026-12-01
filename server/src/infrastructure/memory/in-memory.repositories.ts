@@ -90,6 +90,11 @@ export class InMemoryBookingRepository implements IBookingRepository {
     return b ? cloneBooking(b) : null;
   }
 
+  /** Блокування забезпечує InMemoryUnitOfWork, який виконує транзакції послідовно. */
+  findByIdForUpdate(id: string) {
+    return this.findById(id);
+  }
+
   async findByUser(userId: string) {
     return this.all()
       .filter((b) => b.userId === userId)

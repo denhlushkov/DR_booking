@@ -54,6 +54,17 @@ describe('ResourceService.changeStatus (FR-06)', () => {
     expect(period.endedAt).toEqual(NOW);
   });
 
+  it('пошук вимагає повний коректний інтервал; оновлення змінює лише передані поля', async () => {
+    await expect(service.search({ from: at('2026-12-01T10:00:00Z') })).rejects.toThrow(/from < to/);
+    await expect(
+      service.getSchedule(resourceId, { start: at('2026-12-02T00:00:00Z'), end: at('2026-12-01T00:00:00Z') }),
+    ).rejects.toThrow(/період/);
+
+    const updated = await service.update(resourceId, { floor: 5 });
+    expect(updated).toMatchObject({ floor: 5, name: 'Переговорна «Київ»' });
+    await expect(service.getById('00000000-0000-4000-8000-999999999999')).rejects.toThrow(/не знайдено/);
+  });
+
   it('повторне встановлення того самого статусу нічого не змінює', async () => {
     const result = await service.changeStatus(resourceId, ResourceStatus.AVAILABLE);
     expect(result.cancelledBookings).toBe(0);

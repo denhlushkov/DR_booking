@@ -1,0 +1,33 @@
+{
+  "measuredAt": "2026-12-01T19:42:23.107Z",
+  "scenario": "GET /api/v1/resources?from&to (перевірка доступності)",
+  "connections": 50,
+  "durationSeconds": 20,
+  "warmupSeconds": 3,
+  "requests": 33011,
+  "requestsPerSecond": 1651,
+  "latencyMs": {
+    "avg": 29.82,
+    "p50": 28,
+    "p90": 34,
+    "p97_5": 42,
+    "p99": 48,
+    "p99_9": 235,
+    "p99_99": 474,
+    "max": 504
+  },
+  "errors": 0,
+  "timeouts": 0,
+  "non2xx": 0,
+  "limitMs": 300,
+  "apiContainer": {
+    "memoryMiB": {
+      "before": 40,
+      "peak": 96.5,
+      "after": 94.4
+    },
+    "cpuPercentPeak": 118.39,
+    "samples": 9
+  },
+  "passed": true
+}
