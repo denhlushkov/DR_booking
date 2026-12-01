@@ -1,10 +1,10 @@
 {
-  "measuredAt": "2026-11-25T10:03:50.628Z",
+  "measuredAt": "2026-12-01T19:40:27.158Z",
   "apiCrash": {
     "action": "SIGKILL процесу Node у контейнері API",
     "restartsBefore": 0,
     "restartsAfter": 1,
-    "recoveredInMs": 4953,
+    "recoveredInMs": 1324,
     "passed": true
   },
   "databaseOutage": {
@@ -13,14 +13,14 @@
       "status": 503,
       "body": {
         "status": "degraded",
-        "uptimeSeconds": 7,
+        "uptimeSeconds": 4,
         "checks": {
           "database": "down"
         }
       }
     },
     "healthAfter5s": 503,
-    "recoveredAfterDbStartInMs": 222,
+    "recoveredAfterDbStartInMs": 232,
     "apiRestartsDuringOutage": 0,
     "passed": true
   }

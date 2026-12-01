@@ -1,10 +1,10 @@
 {
-  "measuredAt": "2026-11-25T10:03:00.520Z",
+  "measuredAt": "2026-12-01T19:39:40.759Z",
   "network": "10 Мбіт/с, RTT 20 мс, кеш вимкнено",
-  "listVisibleMs": 345,
-  "domContentLoadedMs": 213,
-  "loadEventMs": 213,
-  "transferredBytes": 128312,
+  "listVisibleMs": 346,
+  "domContentLoadedMs": 209,
+  "loadEventMs": 209,
+  "transferredBytes": 128681,
   "requests": 7,
   "limitMs": 2000
 }
