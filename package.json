@@ -28,7 +28,7 @@
     "test:security": "node scripts/security-check.mjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "autocannon": "^9.0.0",
     "concurrently": "^10.0.7",
