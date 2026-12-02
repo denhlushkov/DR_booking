@@ -12,7 +12,7 @@ COPY client/ client/
 RUN npm run build -w client
 
 # ---------- runtime: Nginx (HTTPS, статика SPA, reverse proxy на API) ----------
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 RUN apk add --no-cache openssl
 COPY client/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --chmod=755 client/nginx/15-self-signed-cert.sh /docker-entrypoint.d/15-self-signed-cert.sh
