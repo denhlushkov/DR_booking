@@ -31,7 +31,7 @@
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "autocannon": "^9.0.0",
-    "concurrently": "^10.0.7",
+    "concurrently": "^10.1.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }
